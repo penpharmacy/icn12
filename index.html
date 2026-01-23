@@ -119,7 +119,22 @@
                 </table>
             </div>
         </div>
-
+<div class="card p-3 mb-3">
+    <h5 class="section-title text-primary">ตารางอัตราการทำความสะอาดมือแต่ละโอกาส (Compliance by Moment)</h5>
+    <div class="table-responsive">
+        <table class="table table-bordered table-sm text-center align-middle">
+            <thead class="table-primary">
+                <tr>
+                    <th>โอกาส (Moment)</th>
+                    <th>จำนวนการปฏิบัติ (HW+HR)</th>
+                    <th>โอกาสทั้งหมด (HW+HR+None+Glove)</th>
+                    <th>อัตราการทำความสะอาดมือ (%)</th>
+                </tr>
+            </thead>
+            <tbody id="complianceByMomentTable"></tbody>
+        </table>
+    </div>
+</div>
         <div class="row g-2 mb-3">
             <div class="col-lg-6">
                 <div class="card p-3 h-100">
@@ -307,63 +322,87 @@
         return ''; 
     }
 
-    function render(data) {
-        let n = data.length; // จำนวนคน/บรรทัดทั้งหมด
-        let hwCount = 0;
-        let hrCount = 0;
-        let eqTotal = 0;
-        let mStats = [0,0,0,0,0];
-        let compliantRows = 0; // นับบรรทัดที่มีการล้างอย่างน้อย 1 moment
+  function render(data) {
+    let n = data.length; 
+    let totalHW = 0;
+    let totalHR = 0;
+    let totalNone = 0;
+    let totalGlove = 0;
+    let eqTotal = 0;
+    
+    // อาร์เรย์เก็บค่าแยกแต่ละ Moment (0-4)
+    let mHW = [0,0,0,0,0], mHR = [0,0,0,0,0], mNone = [0,0,0,0,0], mGlove = [0,0,0,0,0];
 
-        data.forEach(d => {
-            let rowHasHandHygiene = false;
-            if(d.m) {
-                d.m.forEach((v, i) => {
-                    if(v === 'HW') { hwCount++; mStats[i]++; rowHasHandHygiene = true; }
-                    else if(v === 'HR') { hrCount++; mStats[i]++; rowHasHandHygiene = true; }
-                });
-            }
-            if(rowHasHandHygiene) compliantRows++;
-            if(d.equips) d.equips.forEach(v => eqTotal += v);
-        });
+    data.forEach(d => {
+        if(d.m) {
+            d.m.forEach((v, i) => {
+                if(v === 'HW') { totalHW++; mHW[i]++; }
+                else if(v === 'HR') { totalHR++; mHR[i]++; }
+                else if(v === 'None') { totalNone++; mNone[i]++; }
+                else if(v === 'Glove') { totalGlove++; mGlove[i]++; }
+            });
+        }
+        if(d.equips) d.equips.forEach(v => eqTotal += v);
+    });
 
-        // 1. % HW (สัดส่วนวิธี) = จำนวน HW / ยอดล้างทั้งหมด (HW+HR)
-        let totalWashes = hwCount + hrCount;
-        let hwOverall = totalWashes > 0 ? (hwCount / totalWashes) * 100 : 0;
-        document.getElementById('hw_val').innerText = hwOverall.toFixed(1) + `%`;
-        document.getElementById('hw_frac').innerText = `(${hwCount}/${totalWashes})`;
+    const totalClean = totalHW + totalHR; // HW + HR รวม
+    const totalObs = totalHW + totalHR + totalNone + totalGlove; // ทั้งหมดรวม
 
-        // 2. % HR (สัดส่วนวิธี) = จำนวน HR / ยอดล้างทั้งหมด (HW+HR)
-        let hrOverall = totalWashes > 0 ? (hrCount / totalWashes) * 100 : 0;
-        document.getElementById('hr_val').innerText = hrOverall.toFixed(1) + `%`;
-        document.getElementById('hr_frac').innerText = `(${hrCount}/${totalWashes})`;
+    // 1. Dashboard: สัดส่วนน้ำสบู่ (HW / HW+HR)
+    let hwOverall = totalClean > 0 ? (totalHW / totalClean) * 100 : 0;
+    document.getElementById('hw_val').innerText = hwOverall.toFixed(1) + `%`;
+    document.getElementById('hw_frac').innerText = `(${totalHW}/${totalClean})`;
 
-        // 3. % Compliance (KPI) = จำนวนบรรทัดที่ล้าง / จำนวนบรรทัดทั้งหมด (n)
-        let complianceKPI = (compliantRows / n) * 100;
-        document.getElementById('comp_val').innerText = complianceKPI.toFixed(1) + `%`;
-        document.getElementById('comp_frac').innerText = `(${compliantRows}/${n})`;
+    // 2. Dashboard: สัดส่วนแอลกอฮอล์ (HR / HW+HR)
+    let hrOverall = totalClean > 0 ? (totalHR / totalClean) * 100 : 0;
+    document.getElementById('hr_val').innerText = hrOverall.toFixed(1) + `%`;
+    document.getElementById('hr_frac').innerText = `(${totalHR}/${totalClean})`;
 
-        // 4. ความพร้อมอุปกรณ์
-        document.getElementById('equip_val').innerText = ((eqTotal / (n * 7)) * 100).toFixed(1) + `%`;
-        document.getElementById('equip_frac').innerText = `(${eqTotal}/${n * 7})`;
+    // 3. Dashboard: Compliance Rate (HW+HR / Total)
+    let complianceKPI = totalObs > 0 ? (totalClean / totalObs) * 100 : 0;
+    document.getElementById('comp_val').innerText = complianceKPI.toFixed(1) + `%`;
+    document.getElementById('comp_frac').innerText = `(${totalClean}/${totalObs})`;
 
-        // --- ส่วนการจัดการกราฟและตารางอื่นคงเดิม ---
-        drawPieFromCounts(data);
-        drawMomentBar(mStats, n);
-        drawDeptBar(data);
-        drawTrend(data);
-        drawEquipDeptChart(data);
-        renderTables(data, n);
-        renderEquipTable(data);
-        renderMatrixTable(data); 
-        renderMatrixRoleTable(data);
-        drawMatrixGroupChart(data, 'dept', 'matrixDeptChart');
-        drawMatrixGroupChart(data, 'role', 'matrixRoleChart');
-        renderSummaryMatrix(data, 'dept', 'compDeptTableBody');
-        renderSummaryMatrix(data, 'role', 'compRoleTableBody');
-        renderBehaviorSummary(data, 'dept', 'behaviorDeptTableBody');
-        renderBehaviorSummary(data, 'role', 'behaviorRoleTableBody');
-    }
+    // 4. Dashboard: ความพร้อมอุปกรณ์
+    document.getElementById('equip_val').innerText = ((eqTotal / (n * 7)) * 100).toFixed(1) + `%`;
+    document.getElementById('equip_frac').innerText = `(${eqTotal}/${n * 7})`;
+
+    // --- แสดงผลตารางใหม่: อัตราการทำความสะอาดมือแต่ละโอกาส ---
+    const compMomentBody = document.getElementById('complianceByMomentTable');
+    compMomentBody.innerHTML = '';
+    const momentLabels = ["1. ก่อนสัมผัสผู้ป่วย", "2. ก่อนทำหัตถการ", "3. หลังสัมผัสสารคัดหลั่ง", "4. หลังสัมผัสผู้ป่วย", "5. หลังสัมผัสสิ่งแวดล้อม"];
+    
+    momentLabels.forEach((label, i) => {
+        let sumClean = mHW[i] + mHR[i];
+        let sumAll = mHW[i] + mHR[i] + mNone[i] + mGlove[i];
+        let pct = sumAll > 0 ? (sumClean / sumAll) * 100 : 0;
+        
+        compMomentBody.innerHTML += `
+            <tr>
+                <td class="text-start">${label}</td>
+                <td>${sumClean}</td>
+                <td>${sumAll}</td>
+                <td class="fw-bold ${getPercentColor(pct)}">${pct.toFixed(1)}%</td>
+            </tr>`;
+    });
+
+    // เรียกฟังก์ชันวาดกราฟและตารางอื่นๆ ตามปกติ
+    drawPieFromCounts(data);
+    drawMomentBar([mHW[0]+mHR[0], mHW[1]+mHR[1], mHW[2]+mHR[2], mHW[3]+mHR[3], mHW[4]+mHR[4]], n); // แก้ให้ bar ใช้ยอดรวม HW+HR
+    drawDeptBar(data);
+    drawTrend(data);
+    drawEquipDeptChart(data);
+    renderTables(data, n);
+    renderEquipTable(data);
+    renderMatrixTable(data); 
+    renderMatrixRoleTable(data);
+    drawMatrixGroupChart(data, 'dept', 'matrixDeptChart');
+    drawMatrixGroupChart(data, 'role', 'matrixRoleChart');
+    renderSummaryMatrix(data, 'dept', 'compDeptTableBody');
+    renderSummaryMatrix(data, 'role', 'compRoleTableBody');
+    renderBehaviorSummary(data, 'dept', 'behaviorDeptTableBody');
+    renderBehaviorSummary(data, 'role', 'behaviorRoleTableBody');
+}
 
     // ฟังก์ชันช่วยนับจำนวนพฤติกรรมรวมเพื่อใช้กับ Pie Chart
     function drawPieFromCounts(data) {
