@@ -307,118 +307,63 @@
         return ''; 
     }
 
-   
+    function render(data) {
+        let n = data.length; // จำนวนคน/บรรทัดทั้งหมด
+        let hwCount = 0;
+        let hrCount = 0;
+        let eqTotal = 0;
+        let mStats = [0,0,0,0,0];
+        let compliantRows = 0; // นับบรรทัดที่มีการล้างอย่างน้อย 1 moment
 
+        data.forEach(d => {
+            let rowHasHandHygiene = false;
+            if(d.m) {
+                d.m.forEach((v, i) => {
+                    if(v === 'HW') { hwCount++; mStats[i]++; rowHasHandHygiene = true; }
+                    else if(v === 'HR') { hrCount++; mStats[i]++; rowHasHandHygiene = true; }
+                });
+            }
+            if(rowHasHandHygiene) compliantRows++;
+            if(d.equips) d.equips.forEach(v => eqTotal += v);
+        });
 
+        // 1. % HW (สัดส่วนวิธี) = จำนวน HW / ยอดล้างทั้งหมด (HW+HR)
+        let totalWashes = hwCount + hrCount;
+        let hwOverall = totalWashes > 0 ? (hwCount / totalWashes) * 100 : 0;
+        document.getElementById('hw_val').innerText = hwOverall.toFixed(1) + `%`;
+        document.getElementById('hw_frac').innerText = `(${hwCount}/${totalWashes})`;
 
-<script>
-function render(data) {
+        // 2. % HR (สัดส่วนวิธี) = จำนวน HR / ยอดล้างทั้งหมด (HW+HR)
+        let hrOverall = totalWashes > 0 ? (hrCount / totalWashes) * 100 : 0;
+        document.getElementById('hr_val').innerText = hrOverall.toFixed(1) + `%`;
+        document.getElementById('hr_frac').innerText = `(${hrCount}/${totalWashes})`;
 
-    // ===== 1. ตัวแปรนับพฤติกรรมรวม =====
-    let hw = 0, hr = 0, none = 0, glove = 0;
+        // 3. % Compliance (KPI) = จำนวนบรรทัดที่ล้าง / จำนวนบรรทัดทั้งหมด (n)
+        let complianceKPI = (compliantRows / n) * 100;
+        document.getElementById('comp_val').innerText = complianceKPI.toFixed(1) + `%`;
+        document.getElementById('comp_frac').innerText = `(${compliantRows}/${n})`;
 
-    // Moment stats 5 ช่อง
-    let momentStats = [
-        {HW:0, HR:0, None:0, Glove:0},
-        {HW:0, HR:0, None:0, Glove:0},
-        {HW:0, HR:0, None:0, Glove:0},
-        {HW:0, HR:0, None:0, Glove:0},
-        {HW:0, HR:0, None:0, Glove:0}
-    ];
+        // 4. ความพร้อมอุปกรณ์
+        document.getElementById('equip_val').innerText = ((eqTotal / (n * 7)) * 100).toFixed(1) + `%`;
+        document.getElementById('equip_frac').innerText = `(${eqTotal}/${n * 7})`;
 
-    let eqTotal = 0;
-
-    data.forEach(d => {
-        if(d.m){
-            d.m.forEach((v,i)=>{
-                momentStats[i][v]++;
-                if(v==='HW') hw++;
-                else if(v==='HR') hr++;
-                else if(v==='None') none++;
-                else if(v==='Glove') glove++;
-            });
-        }
-        if(d.equips) d.equips.forEach(v => eqTotal += v);
-    });
-
-    // ===== 2. Dashboard =====
-    const washTotal = hw + hr;
-    const allActions = hw + hr + none + glove;
-
-    // 2.1 สัดส่วน HW
-    document.getElementById('hw_val').innerText =
-        (washTotal ? (hw/washTotal*100).toFixed(1) : 0) + '%';
-    document.getElementById('hw_frac').innerText = `(${hw}/${washTotal})`;
-
-    // 2.2 สัดส่วน HR
-    document.getElementById('hr_val').innerText =
-        (washTotal ? (hr/washTotal*100).toFixed(1) : 0) + '%';
-    document.getElementById('hr_frac').innerText = `(${hr}/${washTotal})`;
-
-    // 2.3 Compliance ภาพรวม (Opportunity-based)
-    document.getElementById('comp_val').innerText =
-        (allActions ? ((hw+hr)/allActions*100).toFixed(1) : 0) + '%';
-    document.getElementById('comp_frac').innerText =
-        `(${hw+hr}/${allActions})`;
-
-    // 2.4 ความพร้อมอุปกรณ์
-    const n = data.length;
-    document.getElementById('equip_val').innerText =
-        ((eqTotal/(n*7))*100).toFixed(1) + '%';
-    document.getElementById('equip_frac').innerText =
-        `(${eqTotal}/${n*7})`;
-
-    // ===== 3. ตารางอัตราการทำความสะอาดมือแต่ละ Moment =====
-    renderMomentComplianceTable(momentStats);
-
-    // ===== 4. ส่วนอื่น ๆ ใช้ของเดิมทั้งหมด =====
-    drawPieFromCounts(data);
-    drawMomentBarFromMomentStats(momentStats);
-    drawDeptBar(data);
-    drawTrend(data);
-    drawEquipDeptChart(data);
-    renderTables(data, n);
-    renderEquipTable(data);
-    renderMatrixTable(data);
-    renderMatrixRoleTable(data);
-    drawMatrixGroupChart(data, 'dept', 'matrixDeptChart');
-    drawMatrixGroupChart(data, 'role', 'matrixRoleChart');
-    renderSummaryMatrix(data, 'dept', 'compDeptTableBody');
-    renderSummaryMatrix(data, 'role', 'compRoleTableBody');
-    renderBehaviorSummary(data, 'dept', 'behaviorDeptTableBody');
-    renderBehaviorSummary(data, 'role', 'behaviorRoleTableBody');
-}
-</script>
-<script>
-function renderMomentComplianceTable(momentStats){
-    const body = document.getElementById('momentTableBody');
-    body.innerHTML = '';
-
-    const labels = [
-        "ก่อนสัมผัสผู้ป่วย",
-        "ก่อนทำหัตถการ",
-        "หลังสารคัดหลั่ง",
-        "หลังสัมผัสผู้ป่วย",
-        "หลังสัมผัสสิ่งรอบตัว"
-    ];
-
-    momentStats.forEach((m,i)=>{
-        const pass = m.HW + m.HR;
-        const total = m.HW + m.HR + m.None + m.Glove;
-        const pct = total ? ((pass/total)*100).toFixed(1) : '0.0';
-
-        body.innerHTML += `
-        <tr>
-            <td class="text-start">${labels[i]}</td>
-            <td>${m.HW}</td>
-            <td>${m.HR}</td>
-            <td>${m.None}</td>
-            <td>${m.Glove}</td>
-            <td class="fw-bold text-success">${pct}%</td>
-        </tr>`;
-    });
-}
-</script>
+        // --- ส่วนการจัดการกราฟและตารางอื่นคงเดิม ---
+        drawPieFromCounts(data);
+        drawMomentBar(mStats, n);
+        drawDeptBar(data);
+        drawTrend(data);
+        drawEquipDeptChart(data);
+        renderTables(data, n);
+        renderEquipTable(data);
+        renderMatrixTable(data); 
+        renderMatrixRoleTable(data);
+        drawMatrixGroupChart(data, 'dept', 'matrixDeptChart');
+        drawMatrixGroupChart(data, 'role', 'matrixRoleChart');
+        renderSummaryMatrix(data, 'dept', 'compDeptTableBody');
+        renderSummaryMatrix(data, 'role', 'compRoleTableBody');
+        renderBehaviorSummary(data, 'dept', 'behaviorDeptTableBody');
+        renderBehaviorSummary(data, 'role', 'behaviorRoleTableBody');
+    }
 
     // ฟังก์ชันช่วยนับจำนวนพฤติกรรมรวมเพื่อใช้กับ Pie Chart
     function drawPieFromCounts(data) {
@@ -442,31 +387,7 @@ function renderMomentComplianceTable(momentStats){
         });
     }
 
- <script>
-function drawMomentBarFromMomentStats(momentStats){
-    if(charts.moment) charts.moment.destroy();
-    charts.moment = new Chart(document.getElementById('momentChart'), {
-        type: 'bar',
-        data: {
-            labels: ["M1","M2","M3","M4","M5"],
-            datasets: [{
-                label: 'Compliance (%)',
-                data: momentStats.map(m=>{
-                    let total = m.HW + m.HR + m.None + m.Glove;
-                    return total ? ((m.HW+m.HR)/total*100).toFixed(1) : 0;
-                }),
-                backgroundColor: '#1d976c'
-            }]
-        },
-        options:{
-            maintainAspectRatio:false,
-            scales:{ y:{ beginAtZero:true, max:100 }},
-            plugins:{ legend:{ display:false }}
-        }
-    });
-}
-</script>
-
+    function drawMomentBar(stats, n) { if(charts.moment) charts.moment.destroy(); charts.moment = new Chart(document.getElementById('momentChart'), { type: 'bar', data: { labels: ["M1", "M2", "M3", "M4", "M5"], datasets: [{ label: 'Compliance (%)', data: stats.map(s => ((s/n)*100).toFixed(1)), backgroundColor: '#1d976c' }] }, options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } } }); }
     function drawDeptBar(data) { if(charts.dept) charts.dept.destroy(); const depts = [...new Set(data.map(d => d.dept))]; const scores = depts.map(dn => { let f = data.filter(d => d.dept === dn); let pass = f.reduce((acc, curr) => acc + curr.m.filter(v => v === 'HW' || v === 'HR').length, 0); return ((pass / f.length) * 100).toFixed(1); }); charts.dept = new Chart(document.getElementById('deptChart'), { type: 'bar', data: { labels: depts, datasets: [{ label: 'Compliance (%)', data: scores, backgroundColor: '#48c6ef' }] }, options: { indexAxis: 'y', maintainAspectRatio: false, scales: { x: { beginAtZero: true } } } }); }
     function drawTrend(data) { if(charts.trend) charts.trend.destroy(); const monthlyData = {}; database.forEach(d => { if(!d.obsDate) return; const month = d.obsDate.substring(0, 7); if(!monthlyData[month]) monthlyData[month] = { pass: 0, total: 0 }; d.m.forEach(v => { monthlyData[month].total++; if(v === 'HW' || v === 'HR') monthlyData[month].pass++; }); }); const labels = Object.keys(monthlyData).sort(); charts.trend = new Chart(document.getElementById('trendChart'), { type: 'line', data: { labels: labels, datasets: [{ label: 'Trend (%)', data: labels.map(l => ((monthlyData[l].pass / monthlyData[l].total) * 100).toFixed(1)), borderColor: '#1d976c', fill: true, backgroundColor: 'rgba(29, 151, 108, 0.1)', tension: 0.3 }] }, options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } } }); }
     function drawEquipDeptChart(data) { if(charts.equip) charts.equip.destroy(); const depts = [...new Set(data.map(d => d.dept))]; const scores = depts.map(dn => { let f = data.filter(d => d.dept === dn); let totalPos = f.length * 7; let actual = f.reduce((acc, curr) => acc + curr.equips.reduce((a, b) => a + b, 0), 0); return ((actual / totalPos) * 100).toFixed(1); }); charts.equip = new Chart(document.getElementById('equipDeptChart'), { type: 'bar', data: { labels: depts, datasets: [{ label: 'อุปกรณ์ (%)', data: scores, backgroundColor: '#f39c12' }] }, options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } } }); }
